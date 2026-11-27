@@ -33,3 +33,9 @@ work/*.zip
 work/PH-CORE-003/
 work/PH-CORE-004/
 *.tsbuildinfo
+/images.tar
+/images.json
+/tools-image.txt
+/instance.json
+/nginx.conf
+/compose.json

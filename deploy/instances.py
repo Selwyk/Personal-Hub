@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import os
+import ipaddress
 from pathlib import Path
 import re
 import secrets
@@ -16,6 +17,7 @@ import sys
 import tempfile
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 try:
     from .operations import Operations
@@ -30,6 +32,14 @@ PRODUCT = json.loads(_product_path.read_text(encoding="utf-8"))
 POSTGRES = "postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722"
 FILES = ("instance.json", "compose.json", "private/api.env", "private/migrate.env",
          "private/db.env", "private/init.sql", "private/backup.key", "nginx.conf")
+
+
+def compose_name(spec):
+    return 'compose.yaml' if spec.get('layout') == 'dockge' else 'compose.json'
+
+
+def postgres_image(spec):
+    return spec['images'].get('postgres', POSTGRES)
 
 
 def names(spec):
@@ -59,7 +69,8 @@ def validate_spec(spec, root):
     origin = urlparse(spec["origin"])
     if (spec["format"] != 1 or spec["domain"] not in ("personal", "work")
             or spec["root"] != str(root.resolve())
-            or spec["project"] != f"ph-{spec['domain']}-{identity.hex}"
+            or spec["project"] != (root.name if spec.get('layout') == 'dockge'
+                                   else f"ph-{spec['domain']}-{identity.hex}")
             or type(spec["synthetic"]) is not bool or type(spec["port"]) is not int
             or not 1024 <= spec["port"] <= 65535
             or origin.path or origin.params or origin.query or origin.fragment
@@ -67,6 +78,13 @@ def validate_spec(spec, root):
             or origin.scheme not in ("https", "http")
             or (origin.scheme == "http" and (not spec["synthetic"] or origin.hostname not in ("localhost", "127.0.0.1")))):
         raise ValueError("Invalid instance specification")
+    if spec.get('layout') not in (None, 'dockge'):
+        raise ValueError('Unknown profile layout')
+    if spec.get('layout') == 'dockge':
+        if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,62}', spec['project']):
+            raise ValueError('Invalid Dockge stack directory name')
+        ipaddress.ip_address(spec.get('bind_address', '127.0.0.1'))
+        ZoneInfo(spec.get('timezone', 'Europe/Madrid'))
     proxy = spec.get("proxy_network")
     if proxy is not None and (not isinstance(proxy, str)
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,62}", proxy)
@@ -77,11 +95,16 @@ def validate_spec(spec, root):
             r"(?:sha256:[0-9a-f]{64}|[^\s]+@sha256:[0-9a-f]{64})", spec["images"][key])
             for key in ("api", "web")):
         raise ValueError("Real profiles require pinned image digests or local content IDs")
+    if 'postgres' in spec['images'] and not re.fullmatch(
+            r'(?:sha256:[0-9a-f]{64}|[^\s]+@sha256:[0-9a-f]{64})', spec['images']['postgres']):
+        raise ValueError('PostgreSQL must be pinned')
     return origin
 
 
 def compose_for(spec, root):
     def file(name):
+        if spec.get('layout') == 'dockge':
+            return './' + name
         return (root / name).resolve().as_posix()
     api_env, migrate_env = file("private/api.env"), file("private/migrate.env")
     api_image = spec["images"]["api"]
@@ -94,7 +117,7 @@ def compose_for(spec, root):
         "healthcheck": {**health, "test": ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]},
     }
     services = {
-        "db": {"image": POSTGRES, "env_file": [file("private/db.env")], "networks": ["data"],
+        "db": {"image": postgres_image(spec), "env_file": [file("private/db.env")], "networks": ["data"],
             "command": ["postgres", "-c", "log_statement=none", "-c", "log_min_error_statement=panic", "-c", "log_parameter_max_length_on_error=0", "-c", "log_error_verbosity=terse"],
             "volumes": [{"type": "volume", "source": "database", "target": "/var/lib/postgresql"},
                         {"type": "bind", "source": file("private/init.sql"), "target": "/docker-entrypoint-initdb.d/10-instance.sql", "read_only": True}],
@@ -103,7 +126,7 @@ def compose_for(spec, root):
             "command": ["alembic", "upgrade", "head"], "depends_on": {"db": {"condition": "service_healthy"}}},
         "api": api_service,
         "web": {"image": spec["images"]["web"], "networks": ["edge"],
-            "ports": [f"127.0.0.1:{spec['port']}:8080"],
+            "ports": [f"{spec.get('bind_address', '127.0.0.1')}:{spec['port']}:8080"],
             "volumes": [{"type": "bind", "source": file("nginx.conf"), "target": "/etc/nginx/conf.d/default.conf", "read_only": True}],
             "depends_on": {"api": {"condition": "service_healthy"}},
             "security_opt": ["no-new-privileges:true"], "cap_drop": ["ALL"],
@@ -113,12 +136,23 @@ def compose_for(spec, root):
         services["seed"] = {"image": api_image, "env_file": [api_env, file("private/synthetic.env")],
                             "networks": ["data"], "command": ["python", "-m", "tests.instance_seed"], "profiles": ["fixture"]}
     networks = {"edge": {}, "data": {"internal": True}}
+    if spec.get('layout') == 'dockge':
+        # POSIX 0600 files belong to the operator, not the postgres UID. Copy
+        # inside this new container while entrypoint is root, before postgres
+        # drops privileges. Host secrets stay 0600 in private directories.
+        services['db']['volumes'][1]['target'] = '/run/hub-init.sql'
+        services['db']['entrypoint'] = ['sh', '-c',
+            'cp /run/hub-init.sql /docker-entrypoint-initdb.d/10-instance.sql '
+            '&& chown postgres:postgres /docker-entrypoint-initdb.d/10-instance.sql '
+            '&& chmod 600 /docker-entrypoint-initdb.d/10-instance.sql '
+            '&& exec docker-entrypoint.sh "$@"', '--']
     if spec.get("proxy_network"):
         # Only the web joins the existing proxy network. No host port is opened.
         services["web"].pop("ports")
         services["web"]["networks"] = {
             "edge": {}, "proxy": {"aliases": ["personal-hub-" + UUID(spec["instance_id"]).hex]}}
         networks["proxy"] = {"external": True, "name": spec["proxy_network"]}
+    if spec.get('proxy_network') or spec.get('layout') == 'dockge':
         for service in ("db", "api", "web"):
             services[service]["restart"] = "unless-stopped"
             services[service]["logging"] = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
@@ -163,12 +197,15 @@ def same_bind_source(actual, expected):
     return actual in allowed
 
 
-def generate(root, domain, origin, port, *, synthetic=False, api_image=None, web_image=None, proxy_network=None):
+def generate(root, domain, origin, port, *, synthetic=False, api_image=None, web_image=None,
+             proxy_network=None, layout=None, bind_address='127.0.0.1', timezone_name='Europe/Madrid'):
     root = root.resolve()
     spec = dict(format=1, instance_id=str(uuid4()), domain=domain, root=str(root), origin=origin.rstrip("/"),
                 port=port, synthetic=synthetic,
                 images={"api": api_image or (PRODUCT["slug"] + "-api:local"), "web": web_image or (PRODUCT["slug"] + "-web:local")})
     spec["project"] = f"ph-{domain}-{UUID(spec['instance_id']).hex}"
+    if layout is not None:
+        spec.update(layout=layout, project=root.name, bind_address=bind_address, timezone=timezone_name)
     if proxy_network is not None:
         spec["proxy_network"] = proxy_network
     parsed = validate_spec(spec, root)
@@ -181,10 +218,10 @@ def generate(root, domain, origin, port, *, synthetic=False, api_image=None, web
            "ISOLATION_REQUIRED": "true", "INSTANCE_ID": spec["instance_id"], "INSTANCE_DOMAIN": domain,
            "APP_PUBLIC_URL": spec["origin"], "WEBAUTHN_RP_ID": parsed.hostname, "WEBAUTHN_ORIGINS": spec["origin"],
            "COOKIE_SECURE": "true" if parsed.scheme == "https" else "false", "TASKS_ENABLED": "true",
-           "APP_TIMEZONE": "Europe/Madrid"}
+           "APP_TIMEZONE": spec.get('timezone', 'Europe/Madrid')}
     migrate = {**api, "MIGRATION_DATABASE_URL": f"postgresql+psycopg://{n['migrate']}:{passwords['migrate']}@db:5432/{n['database']}"}
     db = {"POSTGRES_DB": n["database"], "POSTGRES_USER": n["admin"], "POSTGRES_PASSWORD": passwords["admin"]}
-    contents = {"instance.json": json.dumps(spec, indent=2) + "\n", "compose.json": json.dumps(compose_for(spec, root), indent=2) + "\n",
+    contents = {"instance.json": json.dumps(spec, indent=2) + "\n", compose_name(spec): json.dumps(compose_for(spec, root), indent=2) + "\n",
                 "private/api.env": env_text(api), "private/migrate.env": env_text(migrate), "private/db.env": env_text(db),
                 "private/init.sql": init_sql(spec, passwords['app'], passwords['migrate']),
                 "private/backup.key": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode() + "\n", "nginx.conf": nginx_for(spec)}
@@ -203,15 +240,35 @@ def generate(root, domain, origin, port, *, synthetic=False, api_image=None, web
     return spec
 
 
-def preflight(root, peer=None):
+# Files rendered from templates. Dockge profiles record their digests so that a
+# newer tool can still recognise an untouched profile written by an older one.
+RENDERED = ("compose.yaml", "nginx.conf", "private/init.sql")
+
+
+def rendered_digest(path):
+    content = path.read_text(encoding="utf-8")
+    if path.suffix == ".yaml":
+        content = json.dumps(json.loads(content), sort_keys=True)
+    return hashlib.sha256(content.encode()).hexdigest()
+
+
+def rendered_digests(root):
+    return {name: rendered_digest(root / name) for name in RENDERED}
+
+
+def preflight(root, peer=None, *, upgrading=False):
     root = root.resolve()
     spec = json.loads((root / "instance.json").read_text(encoding="utf-8"))
     origin = validate_spec(spec, root)
-    for name in FILES + (("private/synthetic.env",) if spec["synthetic"] else ()):
+    files = tuple(compose_name(spec) if n == 'compose.json' else n for n in FILES)
+    for name in files + (("private/synthetic.env",) if spec["synthetic"] else ()):
         p = root / name
         if p.is_symlink() or not p.is_file() or not p.resolve().is_relative_to(root):
             raise ValueError("Unsafe instance path")
-        if os.name == "posix" and p.stat().st_mode & 0o077:
+        # Dockge's public nginx routing file is read by an unprivileged image
+        # UID. Its parent is still 0700; all credential files remain 0600.
+        allowed = 0o044 if spec.get('layout') == 'dockge' and name == 'nginx.conf' else 0
+        if os.name == "posix" and p.stat().st_mode & 0o077 & ~allowed:
             raise ValueError("Private instance files require owner-only access")
     for name in ("private", "backups", "auxiliary", "auxiliary/collector/outbox", "auxiliary/collector/checkpoints", "auxiliary/logs"):
         p = root / name
@@ -221,7 +278,14 @@ def preflight(root, peer=None):
             raise ValueError("Private instance directories require owner-only access")
     if not spec["synthetic"] and os.name != "posix":
         raise ValueError("Real activation requires verified private filesystem permissions on its target host")
-    if json.loads((root / "compose.json").read_text()) != compose_for(spec, root):
+    recorded = spec.get("rendered") if spec.get("layout") == "dockge" else None
+    if recorded is not None and (not isinstance(recorded, dict) or set(recorded) != set(RENDERED)):
+        raise ValueError("Invalid rendered file record")
+    # Only an upgrade accepts what an earlier template wrote, and only unmodified.
+    # Profiles without a record keep requiring the current template.
+    previous = recorded if upgrading else None
+    if (rendered_digest(root / "compose.yaml") != previous["compose.yaml"] if previous
+            else json.loads((root / compose_name(spec)).read_text()) != compose_for(spec, root)):
         raise ValueError("Compose differs from isolated template")
     api, migrate, db = [read_env(root / "private" / f"{name}.env") for name in ("api", "migrate", "db")]
     n = names(spec)
@@ -241,7 +305,7 @@ def preflight(root, peer=None):
             or api["WEBAUTHN_ORIGINS"] != spec["origin"] or api["WEBAUTHN_RP_ID"] != origin.hostname
             or api["COOKIE_SECURE"] != ("true" if origin.scheme == "https" else "false")
             or api["TASKS_ENABLED"] != "true"
-            or api["APP_TIMEZONE"] != "Europe/Madrid"):
+            or api["APP_TIMEZONE"] != spec.get('timezone', 'Europe/Madrid')):
         raise ValueError("Instance environment does not match manifest")
     key = (root / "private/backup.key").read_text().strip()
     if any(len(base64.urlsafe_b64decode(value)) != 32 for value in (key, api["TOTP_ENCRYPTION_KEY"])):
@@ -249,9 +313,12 @@ def preflight(root, peer=None):
     if (not re.fullmatch(r"[A-Za-z0-9_-]{32,}", db['POSTGRES_PASSWORD'])
             or len({app_password, migration_password, db['POSTGRES_PASSWORD'], key, api['TOTP_ENCRYPTION_KEY']}) != 5):
         raise ValueError("Instance secrets must be distinct")
-    if (root / "private/init.sql").read_text() != init_sql(spec, app_password, migration_password):
+    # init.sql only runs on an empty volume and is never rewritten by an upgrade.
+    if (rendered_digest(root / "private/init.sql") != recorded["private/init.sql"] if recorded
+            else (root / "private/init.sql").read_text() != init_sql(spec, app_password, migration_password)):
         raise ValueError("Database initializer does not match identity")
-    if (root / "nginx.conf").read_text() != nginx_for(spec):
+    if (rendered_digest(root / "nginx.conf") != previous["nginx.conf"] if previous
+            else (root / "nginx.conf").read_text() != nginx_for(spec)):
         raise ValueError("Ingress origin does not match manifest")
     if peer is not None:
         other_root = peer.resolve()
@@ -272,10 +339,10 @@ def preflight(root, peer=None):
 
 
 class InstanceOperations(Operations):
-    def __init__(self, root, run=subprocess.run):
+    def __init__(self, root, run=subprocess.run, *, upgrading=False):
         self.root = root.resolve()
-        self.spec = preflight(self.root)
-        super().__init__([str(self.root / "compose.json")], run, migration_service="migrate")
+        self.spec = preflight(self.root, upgrading=upgrading)
+        super().__init__([str(self.root / compose_name(self.spec))], run, migration_service="migrate")
         self.compose[2:2] = ["--project-name", self.spec["project"]]
 
     def call(self, *args, **kwargs):
@@ -290,7 +357,8 @@ class InstanceOperations(Operations):
 
     def verify(self):
         self.call("run", "--rm", "--no-deps", "api", "python", "-c",
-                  "from app.database.session import engine; engine().connect().close()", stdout=subprocess.PIPE)
+                  "from app.database.session import engine; engine().connect().close()",
+                  stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
 
     def runtime_resources(self):
         """Read-only comparison of desired isolation with the running containers."""
@@ -301,7 +369,7 @@ class InstanceOperations(Operations):
             if not container:
                 raise ValueError('Prepared container is not running')
             row = json.loads(self.run(['docker','inspect',container],check=True,capture_output=True).stdout)[0]
-            expected_image = POSTGRES if service=='db' else self.spec['images']['web' if service=='web' else 'api']
+            expected_image = postgres_image(self.spec) if service=='db' else self.spec['images']['web' if service=='web' else 'api']
             image = json.loads(self.run(['docker','image','inspect',expected_image],check=True,capture_output=True).stdout)[0]
             expected_networks = {project+'_'+n for n in networks}
             if service == 'web' and self.spec.get('proxy_network'):
@@ -310,8 +378,8 @@ class InstanceOperations(Operations):
                     or set(row['NetworkSettings']['Networks']) != expected_networks
                     or row['Config']['Image'] != expected_image or row['Image'] != image['Id']):
                 raise ValueError('Running project, image or attached networks differ')
-            if self.spec.get('proxy_network'):
-                if any(row['NetworkSettings']['Ports'].values()):
+            if self.spec.get('proxy_network') or self.spec.get('layout') == 'dockge':
+                if (self.spec.get('proxy_network') or service != 'web') and any(row['NetworkSettings']['Ports'].values()):
                     raise ValueError('Proxy profiles must not publish application host ports')
                 if (row['HostConfig']['RestartPolicy']['Name'] != 'unless-stopped'
                         or row['HostConfig']['LogConfig'] != {
@@ -329,8 +397,9 @@ class InstanceOperations(Operations):
             if service == 'db':
                 volumes = [m['Name'] for m in row['Mounts'] if m['Type']=='volume']
                 binds = [m for m in row['Mounts'] if m['Type']=='bind']
+                initializer = '/run/hub-init.sql' if self.spec.get('layout') == 'dockge' else '/docker-entrypoint-initdb.d/10-instance.sql'
                 if (volumes != [project+'_database'] or len(row['Mounts']) != 2
-                        or len(binds) != 1 or binds[0]['Destination'] != '/docker-entrypoint-initdb.d/10-instance.sql'
+                        or len(binds) != 1 or binds[0]['Destination'] != initializer
                         or binds[0]['RW'] or not same_bind_source(binds[0]['Source'], self.root/'private/init.sql')
                         or any(v for v in row['NetworkSettings']['Ports'].values())):
                     raise ValueError('Database volume, mounts or published ports differ')

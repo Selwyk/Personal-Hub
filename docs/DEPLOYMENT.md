@@ -1,6 +1,13 @@
 # Preparación y despliegue de Personal Hub
 
-No se ha desplegado una instalación real de este repositorio. La activación personal sigue pendiente de autorización específica. El expediente operativo PH-CORE-004 permanece exclusivamente en el checkout del propietario, fuera del repositorio público; véase [contenido publicado](PUBLICATION.md).
+Para una nueva instalación manual usa el [paquete Dockge](DOCKGE.md): compose.yaml
+completo, .env.example y herramienta de preparación, imágenes locales y guía de
+usuario/MFA/actualización/backup. No requiere acceso remoto del agente. Ese flujo
+mantiene permisos POSIX de secretos y prepara correctamente los archivos leídos por
+los UIDs de PostgreSQL y Nginx. El modo de perfiles anterior se conserva para
+compatibilidad y ensayos; no se reescriben perfiles existentes automáticamente.
+
+No se ha desplegado una instalación real de este repositorio por el agente. El propietario instala manualmente el paquete y verifica su infraestructura. El expediente operativo PH-CORE-004 permanece exclusivamente en el checkout del propietario, fuera del repositorio público; véase [contenido publicado](PUBLICATION.md).
 No mezclar estos archivos, secretos, redes o volúmenes con una instalación anterior ni con el otro producto.
 
 Construcción independiente:

@@ -1,0 +1,2 @@
+# Runs with sh on the Linux host; autocrlf must not rewrite it.
+hub text eol=lf

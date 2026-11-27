@@ -4,10 +4,16 @@ Aplicación personal del propietario, independiente de empresas y proveedores. V
 React/TypeScript/Vite y FastAPI/SQLAlchemy/Alembic/PostgreSQL. API /api/v1, MFA, Diario, Project/Tag y Tareas.
 No contiene Activity Collector profesional ni requiere Azure DevOps. Calendario de eventos, alarmas y asistente siguen siendo futuros.
 
+Instalación manual con Docker/Dockge: [guía completa](docs/DOCKGE.md).
+El paquete incluye compose.yaml, .env.example, imágenes locales y fuentes; prepara
+una identidad y claves nuevas con `sh hub init`, y después se despliega desde Dockge.
+No se necesita acceso del agente al servidor ni publicar imágenes en un registro.
+
 Documentación:
 - docs/ARCHITECTURE.md: responsabilidades y datos.
 - docs/DEVELOPMENT.md: instalación y pruebas independientes.
 - docs/DEPLOYMENT.md: preparación, seguridad y recuperación.
+- docs/DOCKGE.md: instalar, crear el propietario/MFA, actualizar y hacer backups.
 - docs/ROADMAP.md: evolución y pendientes.
 - docs/decisions/0001-repository-separation.md: decisiones de extracción.
 - docs/UPSTREAM.md: traslado manual de cambios genéricos.

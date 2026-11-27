@@ -5,6 +5,7 @@ RUN npm ci
 COPY frontend ./
 RUN npm run build
 FROM nginx:1.28.2-alpine@sha256:5b4900b042ccfa8b0a73df622c3a60f2322faeb2be800cbee5aa7b44d241649e
+LABEL io.personal-hub.product="personal" io.personal-hub.component="web"
 COPY --from=build /work/dist /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/nginx-common.conf /etc/nginx/snippets/hub-common.conf

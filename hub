@@ -1,0 +1,52 @@
+#!/bin/sh
+# Operator-owned local Docker only. No SSH, remote context, daemon or global install.
+set -eu
+cd "$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+version=1.2.0-dockge1
+case "${1:-help}" in
+  load)
+    test -f images.tar || { echo 'images.tar missing; use sh hub build from sources.'; exit 1; }
+    docker image load --input images.tar
+    exit
+    ;;
+  build)
+    docker build --target base -t "personal-hub-api:$version" backend
+    docker build -f frontend/Dockerfile -t "personal-hub-web:$version" .
+    docker build -f deploy/Dockerfile.tools -t "personal-hub-tools:$version" .
+    docker pull postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722
+    docker tag postgres:18.6@sha256:5a5a84b19854a9ffaa54082c166ff4ec27473a361e496e5ea167f298f2da9722 personal-hub-postgres:18.6-dockge1
+    docker image inspect "personal-hub-tools:$version" --format '{{.Id}}' > tools-image.txt
+    exit
+    ;;
+  help)
+    echo 'sh hub load | build | init | check | verify | create-user | backup --file NAME.enc | restore --file NAME.enc --confirm-instance UUID | upgrade'
+    exit
+    ;;
+esac
+root=$(pwd -P)
+test "$root" != / || { echo 'Use an ordinary new stack directory.'; exit 1; }
+tools="personal-hub-tools:$version"
+if test -f tools-image.txt; then
+    tools=$(tr -d '\r' < tools-image.txt)
+    printf '%s\n' "$tools" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo 'Invalid tools image ID.'; exit 1; }
+fi
+architecture=$(docker info --format '{{.Architecture}}')
+case "$architecture" in x86_64) architecture=amd64;; aarch64) architecture=arm64;; esac
+image_architecture=$(docker image inspect "$tools" --format '{{.Architecture}}')
+test "$architecture" = "$image_architecture" || { echo 'Bundle architecture differs. Rebuild with sh hub build; do not use emulation.'; exit 1; }
+socket=/var/run/docker.sock
+test -S "$socket" || { echo 'Run on the local Linux Docker host with access to its socket.'; exit 1; }
+socket_group=$(stat -c %g "$socket")
+# The one-off tools container has Docker administrative access. Runtime services
+# never mount this socket. Mount only this stack, at its exact host path.
+if test -t 0 && test -t 1; then
+    tty=-it
+else
+    tty=-i
+fi
+exec docker run --rm "$tty" --network none --user "$(id -u):$(id -g)" \
+    --group-add "$socket_group" \
+    --env DOCKER_HOST=unix:///var/run/docker.sock \
+    --mount "type=bind,source=$socket,target=$socket" \
+    --mount "type=bind,source=$root,target=$root" \
+    --workdir "$root" "$tools" --root "$root" "$@"
