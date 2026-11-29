@@ -22,3 +22,7 @@ No se ha repetido el ensayo real de `sh hub upgrade` con contenedores; el cambio
 ## Publicación
 
 Autorizada por el propietario el 2026-11-29: commit, push a main y tag `v1.2.0-dockge2` sin subir la versión interna (el paquete sigue llamándose 1.2.0-dockge1 hasta el próximo empaquetado). No incluye imágenes ni paquete. Sin despliegues.
+
+## Verificación remota
+
+El propietario hizo el push desde su equipo (el entorno del agente no permite subir a GitHub). `git ls-remote` el 2026-11-29: `main` = `475b67d`; `v1.2.0-dockge2` (tag anotado `1c62d3c`) → `475b67d`. Esta constancia se versiona en un commit posterior.

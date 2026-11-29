@@ -1,14 +1,14 @@
 {
   "schema_version": "1.0",
   "task_id": "PH-CORE-005",
-  "updated_at": "2026-11-29T22:35:00Z",
-  "stage": "handoff",
-  "status": "in_progress",
+  "updated_at": "2026-11-29T22:39:00Z",
+  "stage": "closed",
+  "status": "done",
   "user_acceptance": "unreviewed",
   "delivery_plan": {
     "path": "plan.yaml",
     "plan_revision": 1,
-    "active_stage_id": "ST-02",
+    "active_stage_id": null,
     "stages": [
       {
         "id": "ST-01",
@@ -22,11 +22,13 @@
       },
       {
         "id": "ST-02",
-        "status": "in_progress",
+        "status": "completed",
         "started_at": "2026-11-29T22:35:00Z",
-        "completed_at": null,
-        "evidence": [],
-        "notes": "Commit y tag en curso."
+        "completed_at": "2026-11-29T22:39:00Z",
+        "evidence": [
+          "report.md"
+        ],
+        "notes": "main y tag verificados con git ls-remote."
       }
     ]
   },
@@ -45,9 +47,9 @@
     },
     {
       "id": "AC-03",
-      "result": "not_run",
+      "result": "passed",
       "evidence": "report.md",
-      "notes": "Pendiente de push."
+      "notes": "main y v1.2.0-dockge2 (objeto 1c62d3c) apuntan a 475b67d en el remoto; sin force."
     }
   ],
   "tests": [
@@ -74,6 +76,14 @@
       "result": "passed",
       "evidence": "report.md",
       "notes": "221 passed, 1 aviso conocido (TestClient/httpx, ya en ROADMAP)."
+    },
+    {
+      "id": "T-04",
+      "procedure": "git ls-remote origin refs/heads/main refs/tags/v1.2.0-dockge2*",
+      "environment": "GitHub remoto autorizado",
+      "result": "passed",
+      "evidence": "report.md",
+      "notes": "Ambas referencias resuelven a 475b67d; push hecho por el propietario desde su equipo."
     }
   ],
   "blockers": [],
@@ -86,10 +96,12 @@
     "work/PH-CORE-005/"
   ],
   "report_path": "report.md",
-  "next_action": "Commit, push a main y tag v1.2.0-dockge2.",
+  "next_action": "Entregado. Pendiente la aceptación del propietario; incluir el cambio en el próximo empaquetado Dockge.",
   "extensions": {
     "publication:authorized_remote": "https://github.com/Selwyk/Personal-Hub",
     "publication:deployment_authorized": false,
-    "publication:tag": "v1.2.0-dockge2"
+    "publication:tag": "v1.2.0-dockge2",
+    "publication:commit": "475b67d3743b477ed89da1b70327a73fb4edc168",
+    "publication:remote_verified": true
   }
 }
