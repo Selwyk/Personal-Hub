@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0",
+  "task_id": "PH-CORE-005",
+  "updated_at": "2026-11-29T22:35:00Z",
+  "stage": "handoff",
+  "status": "in_progress",
+  "user_acceptance": "unreviewed",
+  "delivery_plan": {
+    "path": "plan.yaml",
+    "plan_revision": 1,
+    "active_stage_id": "ST-02",
+    "stages": [
+      {
+        "id": "ST-01",
+        "status": "completed",
+        "started_at": "2026-11-29T17:40:00Z",
+        "completed_at": "2026-11-29T22:35:00Z",
+        "evidence": [
+          "report.md"
+        ],
+        "notes": "Suite completa 221/221 en Docker del propietario."
+      },
+      {
+        "id": "ST-02",
+        "status": "in_progress",
+        "started_at": "2026-11-29T22:35:00Z",
+        "completed_at": null,
+        "evidence": [],
+        "notes": "Commit y tag en curso."
+      }
+    ]
+  },
+  "criterion_results": [
+    {
+      "id": "AC-01",
+      "result": "passed",
+      "evidence": "report.md",
+      "notes": "Tests de rechazo verifican nombre, ausencia de contenido y distinción de casos."
+    },
+    {
+      "id": "AC-02",
+      "result": "passed",
+      "evidence": "report.md",
+      "notes": "221 passed; ruff limpio."
+    },
+    {
+      "id": "AC-03",
+      "result": "not_run",
+      "evidence": "report.md",
+      "notes": "Pendiente de push."
+    }
+  ],
+  "tests": [
+    {
+      "id": "T-01",
+      "procedure": "pytest --noconftest tests/test_dockge.py (Python 3.13, requirements-test.lock)",
+      "environment": "VM Linux aislada, Docker simulado",
+      "result": "passed",
+      "evidence": "report.md",
+      "notes": "27/27, incluidos 3 tests nuevos de rechazo."
+    },
+    {
+      "id": "T-02",
+      "procedure": "pytest --noconftest tests/test_instance_config.py tests/test_instance_deploy.py tests/test_operations.py; ruff check . ../deploy",
+      "environment": "VM Linux sin PostgreSQL",
+      "result": "passed",
+      "evidence": "report.md",
+      "notes": "80 pasan; 1 requiere base de datos y se cubre en T-03. ruff sin errores."
+    },
+    {
+      "id": "T-03",
+      "procedure": "docker compose -f compose.test.yaml run --rm tests pytest -q -p no:cacheprovider",
+      "environment": "Docker Desktop del propietario, PostgreSQL sintético desechable",
+      "result": "passed",
+      "evidence": "report.md",
+      "notes": "221 passed, 1 aviso conocido (TestClient/httpx, ya en ROADMAP)."
+    }
+  ],
+  "blockers": [],
+  "pending_approval": null,
+  "modified_files": [
+    "deploy/instances.py",
+    "deploy/dockge.py",
+    "backend/tests/test_dockge.py",
+    "docs/DOCKGE.md",
+    "work/PH-CORE-005/"
+  ],
+  "report_path": "report.md",
+  "next_action": "Commit, push a main y tag v1.2.0-dockge2.",
+  "extensions": {
+    "publication:authorized_remote": "https://github.com/Selwyk/Personal-Hub",
+    "publication:deployment_authorized": false,
+    "publication:tag": "v1.2.0-dockge2"
+  }
+}

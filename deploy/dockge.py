@@ -171,9 +171,26 @@ def initialize(root, *, synthetic=False):
     print('Prepared. In Dockge scan the stack directory and click Deploy. No services started.')
 
 
+def open_profile(root, *, upgrading=False):
+    """Validate an existing profile before any change, naming a file that differs."""
+    try:
+        return instances.InstanceOperations(root, upgrading=upgrading)
+    except instances.ProfileMismatch as error:
+        if error.recorded:
+            reason = ' was modified after this tool wrote it. Restore the original file and retry.'
+        elif upgrading:
+            reason = (' differs from this template and the profile has no record of the original'
+                      ' (edited, or written by an older tool). Restore the original file and retry.')
+        else:
+            reason = (' differs from this template. If you just copied a newer tool, run sh hub upgrade;'
+                      ' otherwise restore the original file.')
+        raise SetupError('Rejected: ' + error.name + reason
+                         + ' Nothing was changed and services were not touched.') from None
+
+
 def upgrade(root):
     # The existing files may come from an earlier template than this tool's.
-    ops = instances.InstanceOperations(root, upgrading=True)
+    ops = open_profile(root, upgrading=True)
     if ops.spec.get('layout') != 'dockge' or ops.spec['domain'] != 'personal':
         raise SetupError('Only this personal Dockge profile can be upgraded.')
     options = read_options(root)
@@ -237,7 +254,7 @@ def main():
         elif args.action == 'upgrade':
             upgrade(root)
         else:
-            ops = instances.InstanceOperations(root)
+            ops = open_profile(root)
             if ops.spec.get('layout') != 'dockge' or ops.spec['domain'] != 'personal':
                 raise SetupError('This tool only operates its own personal Dockge profile.')
             if args.action == 'check':

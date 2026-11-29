@@ -194,7 +194,7 @@ en un registro. Tampoco extraigas una nueva versión sobre el stack activo.
 
 instance.json guarda la huella de compose.yaml, nginx.conf y private/init.sql. Así
 upgrade reconoce un perfil sin modificar aunque la versión nueva genere otra
-plantilla, y rechaza uno editado a mano. Si la plantilla cambia, check, verify,
+plantilla, y rechaza uno editado a mano, indicando el archivo afectado. Si la plantilla cambia, check, verify,
 backup y restore de la herramienta nueva rechazan el perfil hasta completar upgrade.
 Un perfil preparado sin esas huellas solo puede actualizarse si la plantilla no ha
 cambiado; esa actualización las añade.

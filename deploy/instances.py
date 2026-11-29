@@ -245,6 +245,26 @@ def generate(root, domain, origin, port, *, synthetic=False, api_image=None, web
 RENDERED = ("compose.yaml", "nginx.conf", "private/init.sql")
 
 
+class ProfileMismatch(ValueError):
+    """A rendered file differs. Carries only its fixed relative name, safe to display."""
+
+    def __init__(self, message, name, recorded):
+        super().__init__(message)
+        self.name = name
+        # True when compared with the recorded digest, not with the current template.
+        self.recorded = bool(recorded)
+
+
+def require_rendered(name, message, recorded, matches):
+    try:
+        valid = matches()
+    except ValueError:
+        # Unparsable or undecodable content.
+        valid = False
+    if not valid:
+        raise ProfileMismatch(message, name, recorded)
+
+
 def rendered_digest(path):
     content = path.read_text(encoding="utf-8")
     if path.suffix == ".yaml":
@@ -284,9 +304,9 @@ def preflight(root, peer=None, *, upgrading=False):
     # Only an upgrade accepts what an earlier template wrote, and only unmodified.
     # Profiles without a record keep requiring the current template.
     previous = recorded if upgrading else None
-    if (rendered_digest(root / "compose.yaml") != previous["compose.yaml"] if previous
-            else json.loads((root / compose_name(spec)).read_text()) != compose_for(spec, root)):
-        raise ValueError("Compose differs from isolated template")
+    require_rendered(compose_name(spec), "Compose differs from isolated template", previous, lambda:
+        rendered_digest(root / "compose.yaml") == previous["compose.yaml"] if previous
+        else json.loads((root / compose_name(spec)).read_text()) == compose_for(spec, root))
     api, migrate, db = [read_env(root / "private" / f"{name}.env") for name in ("api", "migrate", "db")]
     n = names(spec)
     urls = [(urlparse(api["DATABASE_URL"]), "app"), (urlparse(migrate["MIGRATION_DATABASE_URL"]), "migrate")]
@@ -314,12 +334,12 @@ def preflight(root, peer=None, *, upgrading=False):
             or len({app_password, migration_password, db['POSTGRES_PASSWORD'], key, api['TOTP_ENCRYPTION_KEY']}) != 5):
         raise ValueError("Instance secrets must be distinct")
     # init.sql only runs on an empty volume and is never rewritten by an upgrade.
-    if (rendered_digest(root / "private/init.sql") != recorded["private/init.sql"] if recorded
-            else (root / "private/init.sql").read_text() != init_sql(spec, app_password, migration_password)):
-        raise ValueError("Database initializer does not match identity")
-    if (rendered_digest(root / "nginx.conf") != previous["nginx.conf"] if previous
-            else (root / "nginx.conf").read_text() != nginx_for(spec)):
-        raise ValueError("Ingress origin does not match manifest")
+    require_rendered("private/init.sql", "Database initializer does not match identity", recorded, lambda:
+        rendered_digest(root / "private/init.sql") == recorded["private/init.sql"] if recorded
+        else (root / "private/init.sql").read_text() == init_sql(spec, app_password, migration_password))
+    require_rendered("nginx.conf", "Ingress origin does not match manifest", previous, lambda:
+        rendered_digest(root / "nginx.conf") == previous["nginx.conf"] if previous
+        else (root / "nginx.conf").read_text() == nginx_for(spec))
     if peer is not None:
         other_root = peer.resolve()
         other = preflight(other_root)

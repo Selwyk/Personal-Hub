@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "task_id": "PH-CORE-005",
+  "plan_revision": 1,
+  "summary": "Mensajes de rechazo explícitos y su publicación.",
+  "stages": [
+    {
+      "id": "ST-01",
+      "title": "Rechazos que nombran el archivo",
+      "value": "El propietario sabe qué restaurar cuando upgrade o check rechazan un perfil.",
+      "deliverables": [
+        "deploy/instances.py",
+        "deploy/dockge.py",
+        "backend/tests/test_dockge.py",
+        "docs/DOCKGE.md"
+      ],
+      "acceptance_criteria": [
+        "AC-01",
+        "AC-02"
+      ],
+      "depends_on": [],
+      "status": "passed"
+    },
+    {
+      "id": "ST-02",
+      "title": "Publicación v1.2.0-dockge2",
+      "value": "El cambio queda en main y referenciable por tag.",
+      "deliverables": [
+        "Commit en main",
+        "Tag v1.2.0-dockge2"
+      ],
+      "acceptance_criteria": [
+        "AC-03"
+      ],
+      "depends_on": [
+        "ST-01"
+      ],
+      "status": "in_progress"
+    }
+  ]
+}

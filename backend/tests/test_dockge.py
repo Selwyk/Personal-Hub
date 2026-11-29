@@ -203,10 +203,41 @@ def test_upgrade_rejects_modified_profile_before_touching_it(dockge, tmp_path, m
         path.write_text(path.read_text() + '# modified\n')
     before = path.read_bytes()
     offline_operations(dockge, monkeypatch)
-    with pytest.raises(ValueError):
+    with pytest.raises(dockge.SetupError, match=f'{name} was modified') as rejected:
         dockge.upgrade(root)
+    assert 'Nothing was changed' in str(rejected.value)
     assert path.read_bytes() == before
     assert not list(root.glob('private/update-*'))
+
+
+def run_command(dockge, monkeypatch, capsys, root, action):
+    monkeypatch.setattr(sys, 'argv', ['dockge', '--root', str(root), action])
+    assert dockge.main() == 1
+    return capsys.readouterr().out
+
+
+def test_rejection_names_unreadable_file_without_its_content(dockge, tmp_path, monkeypatch, capsys):
+    root = stack(tmp_path)
+    dockge.initialize(root, synthetic=True)
+    (root / 'compose.yaml').write_text('services: synthetic-private-value\n')
+    output = run_command(dockge, monkeypatch, capsys, root, 'upgrade')
+    assert 'Rejected: compose.yaml was modified' in output
+    assert 'synthetic-private-value' not in output and 'keep api/web stopped' not in output
+
+
+@pytest.mark.parametrize('action,advice', [('check', 'run sh hub upgrade'),
+                                           ('upgrade', 'no record of the original')])
+def test_rejection_without_record_does_not_claim_an_edit(dockge, tmp_path, monkeypatch, capsys, action, advice):
+    root = stack(tmp_path)
+    dockge.initialize(root, synthetic=True)
+    if action == 'upgrade':
+        spec = json.loads((root / 'instance.json').read_text())
+        del spec['rendered']
+        dockge.write_json(root / 'instance.json', spec)
+    newer_templates(dockge, monkeypatch)
+    output = run_command(dockge, monkeypatch, capsys, root, action)
+    assert 'Rejected: compose.yaml differs' in output and advice in output
+    assert 'was modified' not in output
 
 
 def test_source_bundle_excludes_runtime_and_existing_secrets(tmp_path, dockge):

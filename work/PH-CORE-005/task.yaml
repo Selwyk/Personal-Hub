@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0",
+  "id": "PH-CORE-005",
+  "title": "Mensajes de rechazo de upgrade/check que nombran el archivo",
+  "type": "improvement",
+  "profile": "web-app",
+  "autonomy": "balanced",
+  "risk": "low",
+  "origin": {
+    "kind": "manual",
+    "repository": "https://github.com/Selwyk/Personal-Hub",
+    "work_item": null
+  },
+  "objective": "Que sh hub upgrade y check, al rechazar un perfil Dockge, indiquen qué archivo difiere y confirmen que no se ha cambiado nada, sin mostrar su contenido.",
+  "scope": {
+    "in": [
+      "deploy/instances.py: excepción ProfileMismatch con el nombre fijo del archivo",
+      "deploy/dockge.py: mensajes de rechazo por caso (modificado, sin registro, plantilla nueva)",
+      "Tests de rechazo en backend/tests/test_dockge.py",
+      "Nota en docs/DOCKGE.md",
+      "Commit, push a main y tag v1.2.0-dockge2 autorizados por el propietario"
+    ],
+    "out": [
+      "Cambio de versión del paquete (sigue 1.2.0-dockge1 internamente)",
+      "Reconstrucción o publicación de imágenes y paquetes",
+      "Despliegues o instalaciones reales",
+      "Work Hub y el original PersonalHub"
+    ]
+  },
+  "invariants": [
+    "Ningún rechazo modifica archivos ni toca servicios",
+    "El mensaje no expone contenido de archivos ni secretos",
+    "Comportamiento de aceptación/rechazo de upgrade sin cambios"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC-01",
+      "description": "El rechazo nombra el archivo y distingue modificado, sin registro y plantilla nueva, sin revelar contenido.",
+      "verification": "automated"
+    },
+    {
+      "id": "AC-02",
+      "description": "Suite backend completa sin fallos y ruff limpio.",
+      "verification": "automated"
+    },
+    {
+      "id": "AC-03",
+      "description": "Commit en main y tag v1.2.0-dockge2 publicados en el remoto sin force.",
+      "verification": "automated"
+    }
+  ],
+  "references": [
+    "CONTRACT.md",
+    "docs/DOCKGE.md",
+    ".runtime/dockge-rehearsal/release-notes.md"
+  ],
+  "notes": "Cubre la limitación 'mensaje genérico' de las notas de v1.2.0-dockge1. Autorización del propietario en chat (2026-11-29): commit, push a main y tag v1.2.0-dockge2 sin subir versión del código."
+}
