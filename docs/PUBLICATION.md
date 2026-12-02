@@ -18,7 +18,7 @@ no credenciales operativas. Nuevos informes deben revisarse antes de versionarlo
 no incluir datos del propietario, topología doméstica ni conexiones profesionales.
 
 Desde v1.2.0-dockge3 el propietario autoriza publicar las imágenes de cada versión en
-ghcr.io/selwyk (paquetes privados salvo decisión suya) y adjuntar a la release compose.yaml,
+ghcr.io/selwyk (paquetes públicos desde 2026-12-02 por decisión suya) y adjuntar a la release compose.yaml,
 .env.example y hub; véase RELEASING.md. Sigue sin autorizar despliegues ni cambios del host.
 
 La autorización de subir el código permite el commit inicial y push a este remoto.

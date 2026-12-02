@@ -11,5 +11,6 @@ Para cada versión que el propietario vaya a instalar:
    instrucciones de instalación de docs/DOCKGE.md. `env.example` es una copia de `.env.example`:
    GitHub renombra los adjuntos que empiezan por punto.
 
-Los paquetes de GHCR nacen privados. Hacerlos públicos se decide en GitHub (Package settings)
-y equivale a redistribuir el software, que hoy no tiene licencia pública.
+Los tres paquetes de GHCR (api, web, tools) son públicos por decisión del propietario
+(2026-12-02), así que las instalaciones no necesitan `docker login`. Una versión nueva de un
+paquete ya público hereda esa visibilidad. Sigue sin haber licencia pública de redistribución.
