@@ -26,14 +26,14 @@ IA o servicios de Work Hub. La herramienta temporal no es un servicio del stack.
 
 Cada versión publica sus imágenes en GitHub Container Registry
 (`ghcr.io/selwyk/personal-hub-{api,web,tools}:VERSIÓN`) y adjunta a su release
-`compose.yaml`, `.env.example` y `hub`. No hace falta copiar el paquete grande.
+`compose.yaml`, `env.example` (copia de `.env.example`) y `hub`. No hace falta copiar el paquete grande.
 Si el paquete de GitHub es privado, entra antes una vez en el servidor con
 `docker login ghcr.io -u Selwyk` y un token con permiso `read:packages`.
 
     VERSION=v1.2.0-dockge3
     BASE=https://github.com/Selwyk/Personal-Hub/releases/download/$VERSION
     mkdir /opt/stacks/personal-hub-personal && cd /opt/stacks/personal-hub-personal
-    curl -fL -O $BASE/compose.yaml -O $BASE/hub -o .env $BASE/.env.example
+    curl -fL -O $BASE/compose.yaml -O $BASE/hub -o .env $BASE/env.example
     # edita .env: APP_PUBLIC_URL (y HUB_PROXY_NETWORK si usas un proxy en Docker)
     sh hub pull
     sh hub init
