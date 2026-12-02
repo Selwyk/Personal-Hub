@@ -1,4 +1,4 @@
-"""Build and push the three Personal Hub images to GitHub Container Registry for a release tag.
+"""Build and push the Personal Hub images (single app image plus api/web/tools) to GitHub Container Registry for a release tag.
 
     python deploy/publish-images.py v1.2.0-dockge3
 
@@ -37,9 +37,11 @@ def main():
     if ('release=' + release) not in (ROOT / 'hub').read_text(encoding='utf-8').splitlines():
         sys.exit('hub names a different release; set release=' + release + ' and tag again.')
     image = {name: f'{REGISTRY}/personal-hub-{name}:{release}' for name in ('api', 'web', 'tools')}
+    image['app'] = f'{REGISTRY}/personal-hub:{release}'
     labels = ['--label', 'org.opencontainers.image.source=' + SOURCE,
               '--label', 'org.opencontainers.image.version=' + release,
               '--provenance=false', '--sbom=false', '--platform', PLATFORM]
+    run('docker', 'build', *labels, '-t', image['app'], '.')
     run('docker', 'build', '--target', 'base', *labels, '-t', image['api'], 'backend')
     run('docker', 'build', '-f', 'frontend/Dockerfile', *labels, '-t', image['web'], '.')
     run('docker', 'build', '-f', 'deploy/Dockerfile.tools', *labels,

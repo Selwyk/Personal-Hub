@@ -22,51 +22,37 @@ Servicios: db (PostgreSQL 18.6), migrate (trabajo de migración), api (backend) 
 web (frontend). Solo db/api/web permanecen activos. No hay collector, scheduler,
 IA o servicios de Work Hub. La herramienta temporal no es un servicio del stack.
 
-## Instalación solo con el compose (recomendada)
+## Instalación con el compose (recomendada)
 
-Cada versión publica sus imágenes en GitHub Container Registry
-(`ghcr.io/selwyk/personal-hub-{api,web,tools}:VERSIÓN`, públicas: sin `docker login`) y adjunta a su
-release `compose.yaml`, `compose.proxy.yaml` y `env.example`. No hace falta nada más en el host.
+Dos servicios: `db` (PostgreSQL) y `app` (una sola imagen con la API, el frontend y las
+migraciones, que se aplican solas en cada arranque). Imagen pública
+`ghcr.io/selwyk/personal-hub:VERSIÓN`; cada release adjunta `compose.yaml` y `env.example`.
 
-1. En Dockge: **+ Compose**, nombre `personal-hub`, y pega el contenido de `compose.yaml`
-   (o de `compose.proxy.yaml` si tu proxy inverso corre en Docker; ver más abajo).
-2. En el editor de `.env` del stack pega `env.example` y pon `APP_PUBLIC_URL` (tu origen
-   HTTPS exacto). Con `compose.proxy.yaml` pon también `HUB_PROXY_NETWORK` (la red Docker existente
-   de tu proxy) y apunta el proxy a `http://personal-hub:8080`.
-3. **Deploy.** El servicio `init` genera al primer arranque la identidad, los roles y las claves
-   de la base de datos y los guarda en los volúmenes `config` y `nginx` del stack; los demás
-   servicios esperan a que termine. Los arranques siguientes solo lo validan.
-4. Crea el propietario (pide la contraseña por la terminal) y completa el alta MFA en el navegador:
+1. En Dockge: **+ Compose**, nombre `personal-hub`, pega `compose.yaml`.
+2. En el `.env` del stack pega `env.example` y rellena `APP_PUBLIC_URL` (tu dirección HTTPS),
+   `POSTGRES_PASSWORD` (`openssl rand -hex 32`) y `TOTP_ENCRYPTION_KEY`
+   (`openssl rand -base64 32 | tr '+/' '-_'`). Guarda los dos secretos: sin `TOTP_ENCRYPTION_KEY`
+   se pierde el MFA y `POSTGRES_PASSWORD` no se puede cambiar solo en `.env` una vez creada la base.
+3. **Deploy** y apunta tu proxy HTTPS a `http://IP-DEL-HOST:15473` (`HUB_HTTP_PORT`).
+4. Crea el propietario y completa el alta MFA en el navegador:
 
-       cd /opt/stacks/personal-hub
-       docker compose run --rm --no-deps api python -m app.cli create-user
+       docker compose exec app python -m app.cli create-user
 
-Reglas: `APP_PUBLIC_URL` y `APP_TIMEZONE` no se pueden cambiar tras el primer arranque (`init` lo
-rechaza y no arranca nada). Si pierdes el volumen `config` pero queda el de la base de datos,
-`init` también se niega a crear una identidad nueva sobre datos existentes.
+**Actualizar:** pega el `compose.yaml` nuevo (o pon `HUB_VERSION=vX.Y.Z-dockgeN`) y Deploy.
 
-**Actualizar:** pega el `compose.yaml` de la versión nueva (o pon `HUB_VERSION=vX.Y.Z-dockgeN` en
-`.env`) y pulsa Deploy; las migraciones se aplican solas. Haz antes una copia (siguiente apartado).
+**Copia:** `docker compose exec -T db pg_dump -U personalhub -Fc personalhub > personal-hub-$(date +%F).dump`
+y guarda aparte el `.env`.
 
-**Copias** (`./backups` en la carpeta del stack; cifradas con la clave del volumen `config`):
+**Restaurar** (invalida sesiones y dispositivos de confianza):
 
-    docker compose --profile tools run --rm backup
-    docker compose --profile tools run --rm -T --no-deps --entrypoint sh backup         -c 'tar -cz -C /config .' > config-$(date +%F).tgz
-
-Guarda el `.tgz` del volumen `config` fuera del host, en privado: contiene las claves y sin él
-las copias cifradas no se pueden restaurar en otro host.
-
-**Restaurar** (detiene la aplicación y vuelve a invalidar credenciales y sesiones):
-
-    docker compose stop web api
-    docker compose --profile tools run --rm restore personal-hub-FECHA.dump.enc
-    docker compose run --rm --no-deps migrate
-    docker compose run --rm --no-deps api python -m app.cli security invalidate-after-restore
+    docker compose stop app
+    docker compose exec -T db pg_restore -U personalhub -d personalhub --clean --if-exists --single-transaction < FICHERO.dump
+    docker compose run --rm --no-deps app python -m app.cli security invalidate-after-restore
     docker compose up -d
 
-Ensayado con instalación nueva, create-user, segundo despliegue, rechazo de cambio de origen,
-copia y restauración en ambos compose; la interfaz de Dockge, el proxy HTTPS real y el MFA no
-se han probado. El método anterior con `sh hub init` (paquete completo, abajo) sigue disponible.
+Este modo no usa los roles separados ni la marca de identidad del perfil `hub` (abajo), que
+siguen disponibles para quien los necesite. Ensayado con `python deploy/rehearse-release.py`;
+la interfaz de Dockge, el proxy HTTPS real y el MFA no se han probado.
 
 ## 1. Preparar una carpeta nueva (alternativa: paquete completo)
 

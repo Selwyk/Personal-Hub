@@ -18,9 +18,10 @@ class Settings(BaseSettings):
     database_url: str
     totp_encryption_key: str
     app_public_url: str = "http://localhost:5173"
-    webauthn_rp_id: str = "localhost"
-    webauthn_origins: str = "http://localhost:5173"
-    cookie_secure: bool = False
+    # Unset: derived from APP_PUBLIC_URL (its host, the origin itself, and HTTPS).
+    webauthn_rp_id: str | None = None
+    webauthn_origins: str | None = None
+    cookie_secure: bool | None = None
     session_idle_timeout_seconds: int = 86400
     session_absolute_timeout_seconds: int = 604800
     trusted_device_days: int = 30
@@ -52,6 +53,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_security(self):
+        public = urlparse(self.app_public_url)
+        if self.webauthn_origins is None:
+            self.webauthn_origins = self.app_public_url.rstrip("/")
+        if self.webauthn_rp_id is None:
+            self.webauthn_rp_id = public.hostname or ""
+        if self.cookie_secure is None:
+            self.cookie_secure = public.scheme == "https"
         if self.isolation_required:
             if not self.instance_id or self.instance_domain != DOMAIN or len(self.origins) != 1:
                 raise ValueError("Isolated instances require identity, domain and one origin")
@@ -74,7 +82,6 @@ class Settings(BaseSettings):
             raise ValueError("BOOTSTRAP_PASSWORD must contain 15 to 1024 characters")
         Fernet(self.totp_encryption_key.encode())
         ZoneInfo(self.app_timezone)
-        public = urlparse(self.app_public_url)
         if public.path not in ("", "/") or public.query or public.fragment:
             raise ValueError("APP_PUBLIC_URL must be an origin")
         if self.app_public_url.rstrip("/") not in self.origins:

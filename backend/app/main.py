@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI, Depends, Request, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -7,6 +8,7 @@ from sqlalchemy import text
 from app.database.session import engine, get_db
 from app.security.service import get_session, csrf, signed_in
 from app.core.config import settings
+from app.core.frontend import install as install_frontend
 from app.core.product import NAME, VERSION
 from app.security.routes import auth, security
 from app.modules.journal.routes import router as journal
@@ -80,3 +82,8 @@ def health():
 @app.get("/api/v1/modules", dependencies=[Depends(signed_in)])
 def modules():
     return {"tasks": settings().tasks_enabled}
+
+
+# Single-image install: the same process serves the built frontend (see Dockerfile).
+if os.environ.get("HUB_STATIC_DIR"):
+    install_frontend(app, os.environ["HUB_STATIC_DIR"])
