@@ -17,6 +17,10 @@ de ejecución. El .env.example y las credenciales sintéticas de pruebas son eje
 no credenciales operativas. Nuevos informes deben revisarse antes de versionarlos:
 no incluir datos del propietario, topología doméstica ni conexiones profesionales.
 
+Desde v1.2.0-dockge3 el propietario autoriza publicar las imágenes de cada versión en
+ghcr.io/selwyk (paquetes privados salvo decisión suya) y adjuntar a la release compose.yaml,
+.env.example y hub; véase RELEASING.md. Sigue sin autorizar despliegues ni cambios del host.
+
 La autorización de subir el código permite el commit inicial y push a este remoto.
 No autoriza despliegues, publicaciones de imágenes, releases, cambios del host,
 migraciones reales, nuevas conexiones ni envío de datos privados. La activación

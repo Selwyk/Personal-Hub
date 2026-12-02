@@ -22,7 +22,28 @@ Servicios: db (PostgreSQL 18.6), migrate (trabajo de migración), api (backend) 
 web (frontend). Solo db/api/web permanecen activos. No hay collector, scheduler,
 IA o servicios de Work Hub. La herramienta temporal no es un servicio del stack.
 
-## 1. Preparar una carpeta nueva
+## Instalación rápida desde GitHub
+
+Cada versión publica sus imágenes en GitHub Container Registry
+(`ghcr.io/selwyk/personal-hub-{api,web,tools}:VERSIÓN`) y adjunta a su release
+`compose.yaml`, `.env.example` y `hub`. No hace falta copiar el paquete grande.
+Si el paquete de GitHub es privado, entra antes una vez en el servidor con
+`docker login ghcr.io -u Selwyk` y un token con permiso `read:packages`.
+
+    VERSION=v1.2.0-dockge3
+    BASE=https://github.com/Selwyk/Personal-Hub/releases/download/$VERSION
+    mkdir /opt/stacks/personal-hub-personal && cd /opt/stacks/personal-hub-personal
+    curl -fL -O $BASE/compose.yaml -O $BASE/hub -o .env $BASE/.env.example
+    # edita .env: APP_PUBLIC_URL (y HUB_PROXY_NETWORK si usas un proxy en Docker)
+    sh hub pull
+    sh hub init
+
+Después sigue en «2. Deploy y acceso HTTPS»: Deploy en Dockge, `sh hub verify` y
+`sh hub create-user`. Para actualizar, descarga los tres archivos de la versión
+nueva sobre `hub` y `compose.yaml` actuales (no sobre `.env`), ejecuta
+`sh hub pull` y después `sh hub upgrade`.
+
+## 1. Preparar una carpeta nueva (alternativa: paquete completo)
 
 Comprueba el SHA-256 del paquete y extráelo en tu directorio real de stacks. El
 ejemplo usa la ruta predeterminada de Dockge. Nunca extraigas sobre otro stack,
