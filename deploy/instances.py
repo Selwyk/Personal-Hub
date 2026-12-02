@@ -197,6 +197,24 @@ def same_bind_source(actual, expected):
     return actual in allowed
 
 
+def profile_contents(spec, parsed):
+    """Fresh secrets, environment files, initializer and ingress file for a new identity."""
+    domain = spec["domain"]
+    n = names(spec)
+    passwords = {key: secrets.token_urlsafe(36) for key in ("app", "migrate", "admin")}
+    api = {"DATABASE_URL": f"postgresql+psycopg://{n['app']}:{passwords['app']}@db:5432/{n['database']}",
+           "TOTP_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
+           "ISOLATION_REQUIRED": "true", "INSTANCE_ID": spec["instance_id"], "INSTANCE_DOMAIN": domain,
+           "APP_PUBLIC_URL": spec["origin"], "WEBAUTHN_RP_ID": parsed.hostname, "WEBAUTHN_ORIGINS": spec["origin"],
+           "COOKIE_SECURE": "true" if parsed.scheme == "https" else "false", "TASKS_ENABLED": "true",
+           "APP_TIMEZONE": spec.get('timezone', 'Europe/Madrid')}
+    migrate = {**api, "MIGRATION_DATABASE_URL": f"postgresql+psycopg://{n['migrate']}:{passwords['migrate']}@db:5432/{n['database']}"}
+    db = {"POSTGRES_DB": n["database"], "POSTGRES_USER": n["admin"], "POSTGRES_PASSWORD": passwords["admin"]}
+    return {"private/api.env": env_text(api), "private/migrate.env": env_text(migrate), "private/db.env": env_text(db),
+                "private/init.sql": init_sql(spec, passwords['app'], passwords['migrate']),
+                "private/backup.key": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode() + "\n", "nginx.conf": nginx_for(spec)}
+
+
 def generate(root, domain, origin, port, *, synthetic=False, api_image=None, web_image=None,
              proxy_network=None, layout=None, bind_address='127.0.0.1', timezone_name='Europe/Madrid'):
     root = root.resolve()
@@ -211,20 +229,9 @@ def generate(root, domain, origin, port, *, synthetic=False, api_image=None, web
     parsed = validate_spec(spec, root)
     if root.exists():
         raise ValueError("Refuse to overwrite an instance directory")
-    n = names(spec)
-    passwords = {key: secrets.token_urlsafe(36) for key in ("app", "migrate", "admin")}
-    api = {"DATABASE_URL": f"postgresql+psycopg://{n['app']}:{passwords['app']}@db:5432/{n['database']}",
-           "TOTP_ENCRYPTION_KEY": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
-           "ISOLATION_REQUIRED": "true", "INSTANCE_ID": spec["instance_id"], "INSTANCE_DOMAIN": domain,
-           "APP_PUBLIC_URL": spec["origin"], "WEBAUTHN_RP_ID": parsed.hostname, "WEBAUTHN_ORIGINS": spec["origin"],
-           "COOKIE_SECURE": "true" if parsed.scheme == "https" else "false", "TASKS_ENABLED": "true",
-           "APP_TIMEZONE": spec.get('timezone', 'Europe/Madrid')}
-    migrate = {**api, "MIGRATION_DATABASE_URL": f"postgresql+psycopg://{n['migrate']}:{passwords['migrate']}@db:5432/{n['database']}"}
-    db = {"POSTGRES_DB": n["database"], "POSTGRES_USER": n["admin"], "POSTGRES_PASSWORD": passwords["admin"]}
-    contents = {"instance.json": json.dumps(spec, indent=2) + "\n", compose_name(spec): json.dumps(compose_for(spec, root), indent=2) + "\n",
-                "private/api.env": env_text(api), "private/migrate.env": env_text(migrate), "private/db.env": env_text(db),
-                "private/init.sql": init_sql(spec, passwords['app'], passwords['migrate']),
-                "private/backup.key": base64.urlsafe_b64encode(secrets.token_bytes(32)).decode() + "\n", "nginx.conf": nginx_for(spec)}
+    contents = {"instance.json": json.dumps(spec, indent=2) + "\n",
+                compose_name(spec): json.dumps(compose_for(spec, root), indent=2) + "\n",
+                **profile_contents(spec, parsed)}
     if synthetic:
         contents["private/synthetic.env"] = env_text({"HUB_SYNTHETIC_INSTANCE": "1",
             "SYNTHETIC_PASSWORD": secrets.token_urlsafe(32), "SYNTHETIC_TOTP_SECRET": base64.b32encode(secrets.token_bytes(20)).decode()})

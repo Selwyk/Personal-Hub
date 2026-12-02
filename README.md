@@ -5,7 +5,7 @@ React/TypeScript/Vite y FastAPI/SQLAlchemy/Alembic/PostgreSQL. API /api/v1, MFA,
 No contiene Activity Collector profesional ni requiere Azure DevOps. Calendario de eventos, alarmas y asistente siguen siendo futuros.
 
 Instalación manual con Docker/Dockge: [guía completa](docs/DOCKGE.md). Imágenes por versión en
-ghcr.io/selwyk/personal-hub-*; cada release adjunta compose.yaml, .env.example y hub.
+ghcr.io/selwyk/personal-hub-*; cada release adjunta compose.yaml, compose.proxy.yaml y env.example: se instala pegando el compose en Dockge.
 El paquete incluye compose.yaml, .env.example, imágenes locales y fuentes; prepara
 una identidad y claves nuevas con `sh hub init`, y después se despliega desde Dockge.
 No se necesita acceso del agente al servidor ni publicar imágenes en un registro.
