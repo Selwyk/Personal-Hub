@@ -24,4 +24,4 @@ Repositorio: [Selwyk/Personal-Hub](https://github.com/Selwyk/Personal-Hub). No c
 
 [Transición](docs/TRANSITION.md) · [Desarrollo](docs/DEVELOPMENT.md) · [Preparación y recuperación](docs/DEPLOYMENT.md) · [Contenido publicado](docs/PUBLICATION.md)
 
-Este repositorio es la fuente principal de Personal Hub; Work Hub evoluciona en su propio árbol. La instalación real personal sigue pendiente de autorización, verificaciones del destino y aceptación del propietario.
+Este repositorio es la fuente principal de Personal Hub; Work Hub evoluciona en su propio árbol. El propietario dio por aceptada la instalación real de v1.2.0-dockge5 el 2026-12-03 (declaración suya, sin verificación del agente).

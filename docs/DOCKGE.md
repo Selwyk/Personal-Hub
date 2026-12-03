@@ -52,7 +52,9 @@ y guarda aparte el `.env`.
 
 Este modo no usa los roles separados ni la marca de identidad del perfil `hub` (abajo), que
 siguen disponibles para quien los necesite. Ensayado con `python deploy/rehearse-release.py`;
-la interfaz de Dockge, el proxy HTTPS real y el MFA no se han probado.
+las pruebas en el servidor real
+(Dockge, proxy HTTPS y MFA) constan como aceptadas por el propietario el 2026-12-03, por
+declaración suya; no las ha verificado el agente.
 
 ## 1. Preparar una carpeta nueva (alternativa: paquete completo)
 
